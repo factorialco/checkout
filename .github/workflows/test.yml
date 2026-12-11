@@ -9,8 +9,9 @@ on:
 
 
 # Note that when you see patterns like "ref: test-data/v2/basic" within this workflow,
-# these refer to "test-data" branches on this actions/checkout repo.
+# these refer to "test-data" branches on the upstream actions/checkout repo.
 # (For example, test-data/v2/basic -> https://github.com/actions/checkout/tree/test-data/v2/basic)
+# This fork has no test-data branches, so every such step sets `repository: actions/checkout`.
 
 jobs:
   build:
@@ -43,6 +44,7 @@ jobs:
       - name: Checkout basic
         uses: ./
         with:
+          repository: actions/checkout
           ref: test-data/v2/basic
           path: basic
       - name: Verify basic
@@ -56,6 +58,7 @@ jobs:
       - name: Checkout clean
         uses: ./
         with:
+          repository: actions/checkout
           ref: test-data/v2/basic
           path: basic
       - name: Verify clean
@@ -66,11 +69,13 @@ jobs:
       - name: Checkout side by side 1
         uses: ./
         with:
+          repository: actions/checkout
           ref: test-data/v2/side-by-side-1
           path: side-by-side-1
       - name: Checkout side by side 2
         uses: ./
         with:
+          repository: actions/checkout
           ref: test-data/v2/side-by-side-2
           path: side-by-side-2
       - name: Verify side by side
@@ -91,6 +96,7 @@ jobs:
       - name: Checkout with fetch-tags
         uses: ./
         with:
+          repository: actions/checkout
           ref: test-data/v2/basic
           path: fetch-tags-test
           fetch-tags: true
@@ -151,6 +157,7 @@ jobs:
       - name: Checkout submodules false
         uses: ./
         with:
+          repository: actions/checkout
           ref: test-data/v2/submodule-ssh-url
           path: submodules-false
       - name: Verify submodules false
@@ -160,6 +167,7 @@ jobs:
       - name: Checkout submodules true
         uses: ./
         with:
+          repository: actions/checkout
           ref: test-data/v2/submodule-ssh-url
           path: submodules-true
           submodules: true
@@ -170,6 +178,7 @@ jobs:
       - name: Checkout submodules recursive
         uses: ./
         with:
+          repository: actions/checkout
           ref: test-data/v2/submodule-ssh-url
           path: submodules-recursive
           submodules: recursive
@@ -209,6 +218,7 @@ jobs:
       - name: Checkout basic using REST API
         uses: ./
         with:
+          repository: actions/checkout
           ref: test-data/v2/basic
           path: basic
       - name: Verify basic
@@ -235,6 +245,7 @@ jobs:
       - name: Checkout basic
         uses: ./
         with:
+          repository: actions/checkout
           ref: test-data/v2/basic
           path: basic
       - name: Verify basic
@@ -248,6 +259,7 @@ jobs:
       - name: Basic checkout using REST API
         uses: ./
         with:
+          repository: actions/checkout
           ref: test-data/v2/basic
           path: basic
       - name: Verify basic
@@ -267,6 +279,7 @@ jobs:
       - name: Checkout basic
         uses: ./
         with:
+          repository: actions/checkout
           ref: test-data/v2/basic
           path: basic
       - name: Verify basic
@@ -280,6 +293,7 @@ jobs:
       - name: Checkout basic using REST API
         uses: ./
         with:
+          repository: actions/checkout
           ref: test-data/v2/basic
           path: basic
       - name: Verify basic
@@ -299,6 +313,7 @@ jobs:
       - name: Checkout basic
         uses: ./localClone
         with:
+          repository: actions/checkout
           ref: test-data/v2/basic
       - name: Verify basic
         run: |
@@ -338,6 +353,7 @@ jobs:
         uses: ./actions-checkout
         with:
           path: cloned-using-local-action
+          repository: actions/checkout
           ref: test-data/v2/basic
 
       # Verify output

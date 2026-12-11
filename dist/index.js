@@ -883,6 +883,24 @@ class GitCommandManager {
             throw new Error('Unexpected output when retrieving default branch');
         });
     }
+    remoteRefs(refs) {
+        return __awaiter(this, void 0, void 0, function* () {
+            var _a;
+            let output;
+            yield retryHelper.execute(() => __awaiter(this, void 0, void 0, function* () {
+                output = yield this.execGit(['ls-remote', 'origin', ...refs]);
+            }));
+            // ls-remote matches a pattern against the end of each ref name, so keep exact matches only
+            const result = [];
+            for (const line of ((output === null || output === void 0 ? void 0 : output.stdout) || '').trim().split('\n')) {
+                const ref = (_a = line.split('\t')[1]) === null || _a === void 0 ? void 0 : _a.trim();
+                if (ref && refs.includes(ref) && !result.includes(ref)) {
+                    result.push(ref);
+                }
+            }
+            return result;
+        });
+    }
     getSubmoduleConfigPaths(recursive) {
         return __awaiter(this, void 0, void 0, function* () {
             // Get submodule config file paths.
@@ -1538,10 +1556,20 @@ function getSource(settings) {
                 fetchOptions.filter = 'blob:none';
             }
             // Skip the ref itself: git refuses two sources (its commit and its name) for one destination
-            const fetchRefSpecs = settings.fetchRefs
-                .filter(fetchRef => fetchRef !== settings.ref)
-                .flatMap(fetchRef => refHelper.getRefSpec(fetchRef, ''));
-            if (settings.fetchDepth <= 0 && fetchRefSpecs.length) {
+            const extraFetchRefs = settings.fetchRefs.filter(fetchRef => fetchRef !== settings.ref);
+            // A listed branch can be deleted after the workflow was triggered, for example the
+            // base of a stacked pull request once its parent merges. git fetch fails on a
+            // missing source ref, so fetch only the listed refs that the remote still has.
+            const remoteFetchRefs = extraFetchRefs.length
+                ? yield git.remoteRefs(extraFetchRefs)
+                : [];
+            for (const fetchRef of extraFetchRefs) {
+                if (!remoteFetchRefs.includes(fetchRef)) {
+                    core.warning(`Skipping fetch-refs entry '${fetchRef}': the remote has no such ref.`);
+                }
+            }
+            const fetchRefSpecs = remoteFetchRefs.flatMap(fetchRef => refHelper.getRefSpec(fetchRef, ''));
+            if (settings.fetchDepth <= 0 && extraFetchRefs.length) {
                 // Fetch the ref and the extra refs with full history, instead of all branches and tags
                 const refSpec = refHelper.getRefSpec(settings.ref, settings.commit, settings.fetchTags);
                 yield git.fetch(refSpec.concat(fetchRefSpecs), fetchOptions);

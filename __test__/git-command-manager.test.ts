@@ -87,6 +87,48 @@ describe('git-auth-helper tests', () => {
     expect(branches).toHaveLength(1)
     expect(branches.sort()).toEqual(['foo'].sort())
   })
+
+  it('remote refs keeps only the listed refs the remote has', async () => {
+    mockExec.mockImplementation((path, args, options) => {
+      if (args.includes('version')) {
+        options.listeners.stdout(Buffer.from('2.18'))
+        return 0
+      }
+
+      if (args.includes('ls-remote')) {
+        // ls-remote also matches refs that end with a pattern
+        options.listeners.stdout(
+          Buffer.from(
+            'a1\trefs/heads/main\nb2\trefs/heads/other/main\nc3\trefs/heads/feature/x\n'
+          )
+        )
+        return 0
+      }
+
+      return 1
+    })
+    jest.spyOn(exec, 'exec').mockImplementation(mockExec)
+    git = await commandManager.createCommandManager('test', false, false)
+
+    const refs = await git.remoteRefs([
+      'refs/heads/main',
+      'refs/heads/feature/x',
+      'refs/heads/deleted'
+    ])
+
+    expect(refs).toEqual(['refs/heads/main', 'refs/heads/feature/x'])
+    expect(mockExec).toHaveBeenCalledWith(
+      expect.any(String),
+      [
+        'ls-remote',
+        'origin',
+        'refs/heads/main',
+        'refs/heads/feature/x',
+        'refs/heads/deleted'
+      ],
+      expect.any(Object)
+    )
+  })
 })
 
 describe('Test fetchDepth and fetchTags options', () => {
