@@ -1442,6 +1442,7 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
 };
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.getSource = getSource;
+exports.fetchRepository = fetchRepository;
 exports.cleanup = cleanup;
 const core = __importStar(__nccwpck_require__(2186));
 const fsHelper = __importStar(__nccwpck_require__(7219));
@@ -1548,66 +1549,7 @@ function getSource(settings) {
             }
             // Fetch
             core.startGroup('Fetching the repository');
-            const fetchOptions = {};
-            if (settings.filter) {
-                fetchOptions.filter = settings.filter;
-            }
-            else if (settings.sparseCheckout) {
-                fetchOptions.filter = 'blob:none';
-            }
-            // Skip the ref itself: git refuses two sources (its commit and its name) for one destination
-            const extraFetchRefs = settings.fetchRefs.filter(fetchRef => fetchRef !== settings.ref);
-            // A listed branch can be deleted after the workflow was triggered, for example the
-            // base of a stacked pull request once its parent merges. git fetch fails on a
-            // missing source ref, so fetch only the listed refs that the remote still has.
-            const remoteFetchRefs = extraFetchRefs.length
-                ? yield git.remoteRefs(extraFetchRefs)
-                : [];
-            for (const fetchRef of extraFetchRefs) {
-                if (!remoteFetchRefs.includes(fetchRef)) {
-                    core.warning(`Skipping fetch-refs entry '${fetchRef}': the remote has no such ref.`);
-                }
-            }
-            const fetchRefSpecs = remoteFetchRefs.flatMap(fetchRef => refHelper.getRefSpec(fetchRef, ''));
-            if (settings.fetchDepth <= 0 && extraFetchRefs.length) {
-                // Fetch the ref and the extra refs with full history, instead of all branches and tags
-                const refSpec = refHelper.getRefSpec(settings.ref, settings.commit, settings.fetchTags);
-                yield git.fetch(refSpec.concat(fetchRefSpecs), fetchOptions);
-                if (!(yield refHelper.testRef(git, settings.ref, settings.commit))) {
-                    throw new Error(`The ref '${settings.ref}' does not point to the expected commit '${settings.commit}'. ` +
-                        `The ref may have been updated after the workflow was triggered.`);
-                }
-            }
-            else if (settings.fetchDepth <= 0) {
-                // Fetch all branches and tags
-                let refSpec = refHelper.getRefSpecForAllHistory(settings.ref, settings.commit);
-                yield git.fetch(refSpec, fetchOptions);
-                // When all history is fetched, the ref we're interested in may have moved to a different
-                // commit (push or force push). If so, fetch again with a targeted refspec.
-                if (!(yield refHelper.testRef(git, settings.ref, settings.commit))) {
-                    refSpec = refHelper.getRefSpec(settings.ref, settings.commit);
-                    yield git.fetch(refSpec, fetchOptions);
-                    // Verify the ref now matches. For branches, the targeted fetch above brings
-                    // in the specific commit. For tags (fetched by ref), this will fail if
-                    // the tag was moved after the workflow was triggered.
-                    if (!(yield refHelper.testRef(git, settings.ref, settings.commit))) {
-                        throw new Error(`The ref '${settings.ref}' does not point to the expected commit '${settings.commit}'. ` +
-                            `The ref may have been updated after the workflow was triggered.`);
-                    }
-                }
-            }
-            else {
-                fetchOptions.fetchDepth = settings.fetchDepth;
-                const refSpec = refHelper.getRefSpec(settings.ref, settings.commit, settings.fetchTags);
-                yield git.fetch(refSpec.concat(fetchRefSpecs), fetchOptions);
-                // For tags, verify the ref still points to the expected commit.
-                // Tags are fetched by ref (not commit), so if a tag was moved after the
-                // workflow was triggered, we would silently check out the wrong commit.
-                if (!(yield refHelper.testRef(git, settings.ref, settings.commit))) {
-                    throw new Error(`The ref '${settings.ref}' does not point to the expected commit '${settings.commit}'. ` +
-                        `The ref may have been updated after the workflow was triggered.`);
-                }
-            }
+            yield fetchRepository(git, settings);
             core.endGroup();
             // Checkout info
             core.startGroup('Determining the checkout info');
@@ -1680,6 +1622,72 @@ function getSource(settings) {
                     core.endGroup();
                 }
                 authHelper.removeGlobalConfig();
+            }
+        }
+    });
+}
+function fetchRepository(git, settings) {
+    return __awaiter(this, void 0, void 0, function* () {
+        const fetchOptions = {};
+        if (settings.filter) {
+            fetchOptions.filter = settings.filter;
+        }
+        else if (settings.sparseCheckout) {
+            fetchOptions.filter = 'blob:none';
+        }
+        // Skip the ref itself: git refuses two sources (its commit and its name) for one destination
+        const extraFetchRefs = settings.fetchRefs.filter(fetchRef => fetchRef !== settings.ref);
+        // A listed branch can be deleted after the workflow was triggered, for example the
+        // base of a stacked pull request once its parent merges. git fetch fails on a
+        // missing source ref, so fetch only the listed refs that the remote still has.
+        const remoteFetchRefs = extraFetchRefs.length
+            ? yield git.remoteRefs(extraFetchRefs)
+            : [];
+        for (const fetchRef of extraFetchRefs) {
+            if (!remoteFetchRefs.includes(fetchRef)) {
+                core.warning(`Skipping fetch-refs entry '${fetchRef}': the remote has no such ref.`);
+            }
+        }
+        const fetchRefSpecs = remoteFetchRefs.flatMap(fetchRef => refHelper.getRefSpec(fetchRef, ''));
+        // Any fetch-refs entry, even one equal to the ref, selects the narrow fetch. A run on
+        // main lists only refs/heads/main, so the filtered list above is empty there.
+        if (settings.fetchDepth <= 0 && settings.fetchRefs.length) {
+            // Fetch the ref and the extra refs with full history, instead of all branches and tags
+            const refSpec = refHelper.getRefSpec(settings.ref, settings.commit, settings.fetchTags);
+            yield git.fetch(refSpec.concat(fetchRefSpecs), fetchOptions);
+            if (!(yield refHelper.testRef(git, settings.ref, settings.commit))) {
+                throw new Error(`The ref '${settings.ref}' does not point to the expected commit '${settings.commit}'. ` +
+                    `The ref may have been updated after the workflow was triggered.`);
+            }
+        }
+        else if (settings.fetchDepth <= 0) {
+            // Fetch all branches and tags
+            let refSpec = refHelper.getRefSpecForAllHistory(settings.ref, settings.commit);
+            yield git.fetch(refSpec, fetchOptions);
+            // When all history is fetched, the ref we're interested in may have moved to a different
+            // commit (push or force push). If so, fetch again with a targeted refspec.
+            if (!(yield refHelper.testRef(git, settings.ref, settings.commit))) {
+                refSpec = refHelper.getRefSpec(settings.ref, settings.commit);
+                yield git.fetch(refSpec, fetchOptions);
+                // Verify the ref now matches. For branches, the targeted fetch above brings
+                // in the specific commit. For tags (fetched by ref), this will fail if
+                // the tag was moved after the workflow was triggered.
+                if (!(yield refHelper.testRef(git, settings.ref, settings.commit))) {
+                    throw new Error(`The ref '${settings.ref}' does not point to the expected commit '${settings.commit}'. ` +
+                        `The ref may have been updated after the workflow was triggered.`);
+                }
+            }
+        }
+        else {
+            fetchOptions.fetchDepth = settings.fetchDepth;
+            const refSpec = refHelper.getRefSpec(settings.ref, settings.commit, settings.fetchTags);
+            yield git.fetch(refSpec.concat(fetchRefSpecs), fetchOptions);
+            // For tags, verify the ref still points to the expected commit.
+            // Tags are fetched by ref (not commit), so if a tag was moved after the
+            // workflow was triggered, we would silently check out the wrong commit.
+            if (!(yield refHelper.testRef(git, settings.ref, settings.commit))) {
+                throw new Error(`The ref '${settings.ref}' does not point to the expected commit '${settings.commit}'. ` +
+                    `The ref may have been updated after the workflow was triggered.`);
             }
         }
     });

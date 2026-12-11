@@ -293,7 +293,9 @@ export async function fetchRepository(
     refHelper.getRefSpec(fetchRef, '')
   )
 
-  if (settings.fetchDepth <= 0 && extraFetchRefs.length) {
+  // Any fetch-refs entry, even one equal to the ref, selects the narrow fetch. A run on
+  // main lists only refs/heads/main, so the filtered list above is empty there.
+  if (settings.fetchDepth <= 0 && settings.fetchRefs.length) {
     // Fetch the ref and the extra refs with full history, instead of all branches and tags
     const refSpec = refHelper.getRefSpec(
       settings.ref,
