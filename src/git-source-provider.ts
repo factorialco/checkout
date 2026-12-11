@@ -170,11 +170,27 @@ export async function getSource(settings: IGitSourceSettings): Promise<void> {
     }
 
     // Skip the ref itself: git refuses two sources (its commit and its name) for one destination
-    const fetchRefSpecs = settings.fetchRefs
-      .filter(fetchRef => fetchRef !== settings.ref)
-      .flatMap(fetchRef => refHelper.getRefSpec(fetchRef, ''))
+    const extraFetchRefs = settings.fetchRefs.filter(
+      fetchRef => fetchRef !== settings.ref
+    )
+    // A listed branch can be deleted after the workflow was triggered, for example the
+    // base of a stacked pull request once its parent merges. git fetch fails on a
+    // missing source ref, so fetch only the listed refs that the remote still has.
+    const remoteFetchRefs = extraFetchRefs.length
+      ? await git.remoteRefs(extraFetchRefs)
+      : []
+    for (const fetchRef of extraFetchRefs) {
+      if (!remoteFetchRefs.includes(fetchRef)) {
+        core.warning(
+          `Skipping fetch-refs entry '${fetchRef}': the remote has no such ref.`
+        )
+      }
+    }
+    const fetchRefSpecs = remoteFetchRefs.flatMap(fetchRef =>
+      refHelper.getRefSpec(fetchRef, '')
+    )
 
-    if (settings.fetchDepth <= 0 && fetchRefSpecs.length) {
+    if (settings.fetchDepth <= 0 && extraFetchRefs.length) {
       // Fetch the ref and the extra refs with full history, instead of all branches and tags
       const refSpec = refHelper.getRefSpec(
         settings.ref,

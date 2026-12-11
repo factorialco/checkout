@@ -41,6 +41,7 @@ export interface IGitCommandManager {
     }
   ): Promise<void>
   getDefaultBranch(repositoryUrl: string): Promise<string>
+  remoteRefs(refs: string[]): Promise<string[]>
   getSubmoduleConfigPaths(recursive: boolean): Promise<string[]>
   getWorkingDirectory(): string
   init(): Promise<void>
@@ -343,6 +344,23 @@ class GitCommandManager {
     }
 
     throw new Error('Unexpected output when retrieving default branch')
+  }
+
+  async remoteRefs(refs: string[]): Promise<string[]> {
+    let output: GitOutput | undefined
+    await retryHelper.execute(async () => {
+      output = await this.execGit(['ls-remote', 'origin', ...refs])
+    })
+
+    // ls-remote matches a pattern against the end of each ref name, so keep exact matches only
+    const result: string[] = []
+    for (const line of (output?.stdout || '').trim().split('\n')) {
+      const ref = line.split('\t')[1]?.trim()
+      if (ref && refs.includes(ref) && !result.includes(ref)) {
+        result.push(ref)
+      }
+    }
+    return result
   }
 
   async getSubmoduleConfigPaths(recursive: boolean): Promise<string[]> {
